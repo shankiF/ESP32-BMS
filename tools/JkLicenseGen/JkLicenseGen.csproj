@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- .NET Framework 4.8：Windows 10/11 自带运行时，生成的 exe 拷到别的电脑直接能跑。
+         想改用 .NET 6/8，把 TargetFramework 换成 net6.0-windows / net8.0-windows 即可
+         （其余属性都不用动），但需要装对应 SDK。 -->
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>JkLicenseGen</RootNamespace>
+    <AssemblyName>JkLicenseGen</AssemblyName>
+    <ApplicationIcon></ApplicationIcon>
+    <StartupObject></StartupObject>
+    <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+  </PropertyGroup>
+
+</Project>

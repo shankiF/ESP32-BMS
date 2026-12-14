@@ -1,0 +1,29 @@
+# ===== 编译产物 / 缓存 =====
+build/
+*.obj
+*.a
+*.o
+sdkconfig.old
+managed_components/**/.cache/
+
+# ===== 临时文件 / 工作记忆 =====
+tmp/
+.workbuddy/
+
+# ===== 历史固件与打包产物（体积大，不入库）=====
+release/
+*.bin
+*.zip
+
+# ===== 参考资料 / 文档（非编译必需）=====
+analysis/
+docs_diy/
+DIY资料/
+ESP32C3_3.2寸_Nimble_BMS多协议全套资料/
+
+# ===== GIF / 图片素材（非源码）=====
+*.gif
+*.jpeg
+
+# ===== 之前误初始化留下的子仓库 =====
+ESP32-BMS/

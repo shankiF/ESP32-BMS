@@ -1,0 +1,16 @@
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\bin\Debug\net48\JkLicenseGen.exe.config
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\bin\Debug\net48\JkLicenseGen.exe
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\bin\Debug\net48\JkLicenseGen.pdb
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.csproj.AssemblyReference.cache
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\MainWindow.baml
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\MainWindow.g.cs
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\App.g.cs
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen_MarkupCompile.cache
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.g.resources
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.GeneratedMSBuildEditorConfig.editorconfig
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.AssemblyInfoInputs.cache
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.AssemblyInfo.cs
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.csproj.CoreCompileInputs.cache
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.exe
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.pdb
+D:\SourceCode\ESP-BMS\tools\JkLicenseGen\obj\Debug\net48\JkLicenseGen.exe.config

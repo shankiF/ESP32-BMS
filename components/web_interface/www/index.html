@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAR-BMS 配置</title>
+<style>
+:root{--bg:#0d1521;--card:#16202f;--line:#26344a;--tx:#e8eef7;--dim:#8a9bb0;--ac:#4aa3ff}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:var(--bg);color:var(--tx)}
+.wrap{max-width:520px;margin:0 auto;padding:14px}
+h1{font-size:19px;text-align:center;margin:10px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--ac)}
+.row{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+.row label{flex:0 0 108px;color:var(--dim)}
+select,input[type=text],input[type=number],input[type=password]{flex:1;min-width:0;background:#0d1521;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-size:14px}
+input[type=range]{flex:1}
+.val{width:44px;text-align:right;color:var(--ac)}
+button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--tx)}
+button.danger{background:#e5484d}
+/* 扫描结果只有**下拉框**一种呈现（2026-10-09 去掉下面的卡片列表：
+   同一批设备显示两遍，用户明确指出多余）→ 原来的 .scan-item 系列样式一并删除 */
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1f2d40;border:1px solid var(--line);padding:9px 18px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none}
+#toast.show{opacity:1}
+.hint{color:var(--dim);font-size:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+/* 底色色块预览：跟随下拉框当前选项 */
+.sw{width:26px;height:18px;border-radius:4px;border:1px solid var(--line);flex:0 0 auto}
+.swrap{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+/* 勾选框行：不要被 input[type=text] 的 flex:1 规则影响 */
+.chk{display:flex;align-items:center;gap:6px;flex:0 0 auto;color:var(--tx);font-size:14px}
+.chk input[type=checkbox]{width:auto;flex:0 0 auto;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap" id="main">
+<h1>CAR-BMS 配置</h1>
+
+<div class="card">
+  <h2>电池管理器（BMS）</h2>
+  <div class="row"><label>类型</label>
+    <select id="bms_type"><option value="0">JK 极空</option><option value="1">ANT 蚂蚁</option><option value="2">JBD 嘉佰达</option></select></div>
+  <div class="row"><label>名称过滤</label><input id="ble_name" type="text" maxlength="22" placeholder="留空匹配全部" oninput="scanRefilter('bms')">
+    <span class="hint">只筛「扫描」列表显示哪些设备，不影响连接。已存 MAC 时按 MAC 直连、不看名字。留空列出全部。最长 22 字符，超出部分保存后读不回来。</span></div>
+  <div class="row"><label>设备</label><button class="ghost" onclick="scanStart()">扫描</button>
+    <button class="ghost" onclick="scanClear()">清空</button>
+    <span class="hint" id="scan_state"></span></div>
+  <div class="row"><label>选择设备</label><select id="scan_sel" onchange="pickSel(this.value,'bms')"><option value="">(点「扫描」列出附近设备，可重复扫描累加)</option></select></div>
+  <div class="row"><label>已选 MAC</label><input id="bms_mac" type="text" placeholder="扫描选择或手填 AA:BB:CC:DD:EE:FF"></div>
+  <div class="row"><label>数据超时</label><input id="ble_dto_ms" type="number" step="1000" min="5000" max="60000"> <span class="hint">ms（超过此时长收不到新数据，界面数值显示为 "--" 并在状态里提示"数据中断"；<b>不再因此断开连接</b>，默认 20000）</span></div>
+  <div class="row"><label>蓝牙发射功率</label>
+    <select id="ble_txp">
+      <option value="15">20 dBm（最大，默认）</option>
+      <option value="14">18 dBm</option>
+      <option value="13">15 dBm</option>
+      <option value="12">12 dBm</option>
+      <option value="11">9 dBm</option>
+      <option value="10">6 dBm</option>
+      <option value="9">3 dBm</option>
+      <option value="8">0 dBm</option>
+      <option value="7">-3 dBm</option>
+      <option value="6">-6 dBm</option>
+      <option value="5">-9 dBm</option>
+      <option value="4">-12 dBm</option>
+      <option value="3">-15 dBm</option>
+      <option value="2">-18 dBm</option>
+      <option value="1">-21 dBm</option>
+      <option value="0">-24 dBm</option>
+    </select>
+    <span class="hint">保存后立即生效（不用重启）；功率越低越省电、干扰越小，但距离会缩短。
+      实际生效值可在诊断页「发射功率」核对（那里显示的是控制器读回的档位）</span></div>
+  <div class="row"><label>连接测试</label><button class="ghost" id="test_btn" onclick="testStart()">开始测试</button>
+    <span class="hint" id="test_state"></span></div>
+  <div id="test_out" class="hint" style="white-space:pre-wrap;line-height:1.6"></div>
+  <div class="row"><label>配置模式无人重启</label>
+    <select id="cfg_ird">
+      <option value="60">60 秒</option>
+      <option value="300">5 分钟</option>
+      <option value="0">常驻不重启</option>
+    </select></div>
+  <div class="row"><span class="hint">连续重启三次会进 Wi-Fi 配置模式，屏幕显示二维码。这里设在没人打开配置页、也没设备连上热点时，等多久自动重启回正常界面。打开过配置页就立刻取消，本次常驻。选「常驻不重启」后，误进配置模式只能自己连上热点点「重启」才出得来。完全没配置过的设备不受这项影响，一直是常驻。保存后重启生效。</span></div>
+</div>
+
+<div class="card">
+  <h2>控制器（第三方电动车控制器）</h2>
+  <div class="row"><label>类型</label>
+    <select id="ctrl_type" onchange="ctrlNameAuto()">
+      <option value="0">不接控制器</option>
+      <option value="1">美蒂斯</option>
+      <option value="2">APT 控制器</option>
+    </select></div>
+  <div class="row"><span class="hint">接上控制器后，可读取<b>速度/转速、母线电压电流、控制器温度、电机温度</b>等；
+    并可在「显示内容 → 左上大卡」选<b>速度表</b>、在「温度显示 → 温度来源」选<b>控制器/电机温度/轮播</b>。
+    <br>选好「类型」后点「扫描」，从列表里选中你的控制器（名字以它 App 里显示的为准）。</span></div>
+  <div class="row"><label>名称过滤</label><input id="ctrl_name" type="text" placeholder="选美蒂斯会自动带出 MDS" oninput="scanRefilter('ctrl')">
+    <span class="hint">只影响「扫描」列表显示谁（按 MAC 直连时不看名字）。
+      选<b>美蒂斯</b>会自动填 <b>MDS</b>（它家设备名基本都以 MDS 开头，列表一下短很多）；
+      手填过别的内容就<b>不会被覆盖</b>，清空则恢复"列出全部设备"。</span></div>
+  <div class="row"><label>设备</label><button class="ghost" onclick="scanStart('ctrl')">扫描</button>
+    <button class="ghost" onclick="scanClear('ctrl')">清空</button>
+    <span class="hint" id="ctrl_scan_state"></span></div>
+  <div class="row"><label>选择设备</label><select id="ctrl_scan_sel" onchange="pickSel(this.value,'ctrl')"><option value="">(点「扫描」列出附近设备，可重复扫描累加)</option></select></div>
+  <div class="row"><label>控制器 MAC</label><input id="ctrl_mac" type="text" placeholder="扫描选择"></div>
+  <div class="row"><label>电流方向</label><select id="ctrl_cdir">
+    <option value="0">自动（按品牌默认）</option>
+    <option value="1">数值为正 = 放电</option>
+    <option value="2">数值为正 = 充电</option></select>
+    <span class="hint">本项目统一按<b>+充电 / −放电</b>显示。保护板断开时屏幕改用控制器母线数据，
+      <b>方向不对就会看到"放电显示成充电"、功率条朝充电走</b> —— 在这里翻转即可，不用改固件。
+      品牌默认：美蒂斯 = 正为放电（0x7E 本身是无符号幅值，已由实车照片确认）；
+      APT 的母线电流带符号但极性未实车验证，反了就选「正为充电」。</span></div>
+  <div class="row"><label>轮胎尺寸</label><select id="tire_size" onchange="pickSize(this.value)">
+      <option value="">先选尺寸</option><option value="10">10 寸</option><option value="12">12 寸</option>
+      <option value="13">13 寸（计算值）</option><option value="14">14 寸（计算值）</option></select>
+    <span class="hint">两级选择：先选尺寸，再在下一行选具体规格（10/12 寸来自用户实测表，13/14 寸按标准算法算出）</span></div>
+  <div class="row"><label>轮胎规格</label><select id="tire_spec" onchange="pickTire(this.value)"></select>
+    <span class="hint">选它<b>只是把外径填进下面的"轮径 mm"</b>，随时可以再手改；手改后这里自动回到"自定义"</span></div>
+  <div class="row"><label>轮径 mm</label><input id="wheel_mm" type="number" min="100" max="2000" step="1">
+    <span class="hint">速度换算用：<b>速度 =(轮径/1e6)·π·转速·60</b>；出厂 420 是估算值，务必按仪表读数标定</span></div>
+  <div class="row"><label>速度满量程</label><input id="speed_max" type="number" min="20" max="300" step="5">
+    <span class="hint">km/h（速度表量程）。★ 它<b>同时是动态里程的超速门限</b>：超过这个值的样本不参与学习
+      （诊断页"丢弃样本：超速 N"就是这里挡掉的）→ <b>设得比实际车速低会影响动态里程</b></span></div>
+  <div class="row"><label>连接测试</label><button class="ghost" onclick="ctrlTestStart()">开始测试</button>
+    <span class="hint" id="ctrl_test_state"></span></div>
+  <div id="ctrl_test_out" class="hint" style="white-space:pre-wrap;line-height:1.6"></div>
+  <div class="row"><span class="hint" id="ctrl_gate_hint"></span></div>
+</div>
+
+<div class="card">
+  <h2>显示内容</h2>
+  <div class="row"><label>第一行</label>
+    <select id="m0"></select><select id="c0"></select></div>
+  <div class="row"><label>第二行</label>
+    <select id="m1"></select><select id="c1"></select></div>
+  <div class="row"><label>第三行</label>
+    <select id="m2"></select><select id="c2"></select></div>
+  <div class="row"><label>底部卡片</label>
+    <select id="bottom_d"></select><select id="bcolor"></select></div>
+  <div class="row"><label>左上大卡</label>
+    <select id="soc_mode">
+      <option value="0">电量百分比（SOC）</option>
+      <option value="1">速度表（需控制器）</option>
+    </select></div>
+  <div class="row"><label>速度色 阈值</label>
+    <input id="sp_t1" type="number" min="1" max="300" step="5">
+    <input id="sp_t2" type="number" min="1" max="300" step="5">
+    <input id="sp_t3" type="number" min="1" max="300" step="5">
+    <span class="hint">km/h（划 4 档，默认 25/50/75）</span></div>
+  <div class="row"><label>速度色 四档</label>
+    <select id="sp_c0"></select><select id="sp_c1"></select>
+    <select id="sp_c2"></select><select id="sp_c3"></select></div>
+  <div class="row"><span class="hint">四档依次对应 <b>‹阈值1 / 阈值1~2 / 阈值2~3 / ≥阈值3</b>；
+    默认 <b>绿 → 黄 → 玫红 → 红</b>（同功率条渐变，<b>红色=最高档</b>）。仅「速度表」模式生效</span></div>
+</div>
+
+<div class="card">
+  <h2>数值界面底色</h2>
+  <div class="row"><label>方块内颜色</label>
+    <span class="swrap"><select id="card_bg"></select><span class="sw" id="card_bg_sw"></span></span></div>
+  <div class="row"><label>方块外颜色</label>
+    <span class="swrap"><select id="scr_bg"></select><span class="sw" id="scr_bg_sw"></span></span></div>
+  <div class="row"><span class="hint">「<b>方块内颜色</b>」就是每个圆角数据框里、数值下面那块填充色（参考图的深海军蓝）。<br>
+    「<b>方块外颜色</b>」是圆角框之外整屏的底色，也就是框与框之间那些缝隙。<br>
+    ⚠ 两个颜色<b>不要选成一样</b>，否则圆角框会和背景融成一片、看不出边界。</span></div>
+</div>
+
+<div class="card">
+  <h2>温度显示</h2>
+  <div class="row"><label>温度来源</label>
+    <select id="temp_src">
+      <option value="0">电池温度</option><option value="1">MOS 温度</option><option value="2">均衡温度</option>
+      <option value="3">控制器温度（需控制器）</option><option value="4">电机温度（需控制器）</option>
+      <option value="5">轮播（需控制器）</option>
+    </select></div>
+  <div class="row"><label>绿色阈值 ℃</label><input id="tmp_g_c" type="number" step="0.5"></div>
+  <div class="row"><label>黄色阈值 ℃</label><input id="tmp_y_c" type="number" step="0.5"></div>
+</div>
+
+<div class="card">
+  <h2>功率条</h2>
+  <div class="row"><label>放电功率上限 W</label><input id="pwr_max_w" type="number" step="100" min="100" max="100000"></div>
+  <div class="row"><span class="hint">放电侧满格基准：功率由小到大按 绿→黄→红 渐变，达到该值为满格纯红。充电侧未单独设置时共用此值</span></div>
+  <div class="row"><label>充电功率上限 W</label><input id="pwr_chg_max_w" type="number" step="100" min="0" max="100000"></div>
+  <div class="row"><span class="hint">填 0 = 跟随上面的放电上限；单独填则充电按此值满格。充电时功率条从右向左增长（放电为左→右）</span></div>
+  <div class="row"><label>黄色起点 %</label><input id="pwr_y_pct" type="number" min="0" max="100"></div>
+  <div class="row"><label>红色起点 %</label><input id="pwr_r_pct" type="number" min="0" max="100"></div>
+  <div class="row"><span class="hint">功率条长度固定（对齐安时框），右下角固定为 MAX/MIN 单体电压圆角卡</span></div>
+</div>
+
+<div class="card">
+  <h2>屏幕</h2>
+  <div class="row"><label>亮度 %</label>
+    <!-- 全程都是**百分比** 0..100（NVS screen_brightness、lcd_set_brightness(pct)、滑杆 min/max
+         都是 0..100），以前只显示裸数字"80"，看着像另一个量纲 → 单位写进标签并跟着数值显示。 -->
+    <input id="lcd_bright" type="range" min="0" max="100" step="5"
+      oninput="document.getElementById('lcd_bright_v').textContent=this.value+'%'">
+    <span class="val" id="lcd_bright_v">100%</span></div>
+  <div class="row"><label>方向</label>
+    <select id="lcd_rot180"><option value="0">正常</option><option value="1">旋转 180°</option></select></div>
+  <div class="row"><label>可视高度 px</label><input id="scr_h" type="number" min="60" max="240" step="1"></div>
+  <div class="row"><label>Y 偏移 px</label><input id="scr_yoff" type="number" min="0" max="180" step="1"></div>
+  <div class="row"><label>开机画面</label>
+    <select id="boot_anim">
+      <option value="0">关闭（品牌页）</option>
+      <option value="1">小摩托</option>
+      <option value="2">小兔子</option>
+    </select></div>
+  <div class="row"><span class="hint">开机动画约 2.5 秒：小摩托 = 熊猫骑车 + 霓虹「骑上我心爱的小摩托~」；小兔子 = 卡通兔 + julie 摩托彩字。默认「关闭」显示「靠北出品」品牌页。</span></div>
+  <div class="row"><span class="hint">1.9 寸 170×320 屏横屏用：默认 170 / 35 —— 屏幕 170 行居中落在 ST7789 的 240 行 GRAM 内，偏移 =(240-170)/2。若自检画面四边边框不贴边：上边有黑边则减小偏移、下边有黑边则增大，每次 ±5；保存后重启生效</span></div>
+</div>
+
+<div class="card">
+  <h2>阈值与里程</h2>
+  <div class="row"><label>SOC 红色 %</label><input id="soc_r_pct" type="number" min="0" max="100"></div>
+  <div class="row"><label>SOC 黄色 %</label><input id="soc_y_pct" type="number" min="0" max="100"></div>
+  <div class="row"><label>SOC 高电量颜色</label><select id="soc_ch"></select></div>
+  <div class="row"><label>压差绿 mV</label><input id="dlt_g_mv" type="number" step="5"></div>
+  <div class="row"><label>压差黄 mV</label><input id="dlt_y_mv" type="number" step="5"></div>
+  <div class="row"><label>里程系数</label><input id="range_mul" type="number" step="0.1" min="0.1" max="20">
+    <span class="hint">km/Ah</span></div>
+  <div class="row"><label>剩余里程</label>
+    <label class="chk"><input type="checkbox" id="range_dyn"> 动态估算</label>
+    <span class="hint">勾选后按算法实时估算（<b>需控制器在线</b>）；<b>控制器断开/失联时自动改用上面的「里程系数」</b>静态估算。
+      动态值<b>永远不会超过</b>按里程系数算出的静态续航；所以系数要设成你实际跑出来的 km/Ah——
+      设小了动态会被一直压住，设大了只是上限放宽</span></div>
+</div>
+
+<div class="card actions">
+  <button onclick="save(false)">保存</button>
+  <button onclick="save(true)">保存并重启</button>
+  <button class="ghost" onclick="restart()">重启</button>
+  <button class="danger" onclick="factory()">恢复出厂</button>
+</div>
+</div>
+<div id="toast"></div>
+
+<script>
+const METRICS=[["总电压",0],["电流",1],["功率",2],["单体最低",3],["单体最高",4],["单体平均",5],["剩余里程",6]];
+const COLORS=[["黄",0],["绿",1],["红",2],["青",3],["白",4],["蓝",5],["粉",6],["玫红",7]];
+/* 方块内填充色（= 数值下面的那块颜色）。value 对应固件枚举 8..15 */
+const CARD_BGS=[
+  ["深海军蓝（参考图配色）",8,"#15416E"],
+  ["深墨绿",9,"#0E3B38"],
+  ["深紫",10,"#33163A"],
+  ["深炭灰",11,"#1E1F26"],
+  ["深棕",12,"#3A2418"],
+  ["深橄榄",13,"#2B3312"],
+  ["石板蓝",14,"#27405A"],
+  ["深酒红",15,"#3D1520"],
+];
+/* 方块外的屏幕底色（= 圆角方块之间的缝隙/整屏背景）。只有一档：参考图实测的近黑。
+   与上面的列表**分开**，避免用户把两个都选成同一种颜色 —— 那样圆角方块会
+   整片融进背景，轮廓完全看不出来。 */
+const SCR_BGS=[
+  ["近黑（参考图配色）",16,"#00142C"],
+];
+const BOTTOMS=[["剩余里程",0],["总电压",2],["电流",3],["功率",4],["单体最低",5],["单体最高",6],["单体平均",7]];
+const $=id=>document.getElementById(id);
+/* 填充下拉框选项并选中指定值。
+ * ⚠ 第三个参数 val 必须真正写进 sel.value —— 早期版本只 innerHTML 就返回，
+ *   导致「三行显示内容/颜色、底部卡片」这些用 fill() 回填的下拉框
+ *   每次进配置页都回落到第一项（用户报"保存过但没带出来"）。
+ *   另外 select.value 必须在 option 写入之后再赋值，否则静默失败。 */
+function fill(sel,opts,val){
+  sel.innerHTML=opts.map(o=>`<option value="${o[1]}">${o[0]}</option>`).join('');
+  if(val!=null) sel.value=val;
+}
+/* 底色下拉框 + 色块：list 是 CARD_BGS 或 SCR_BGS */
+function fillBg(selId,swId,list,val){
+  const s=$(selId);
+  s.innerHTML=list.map(o=>`<option value="${o[1]}">${o[0]}</option>`).join('');
+  s.value=val;
+  paintBgSw(swId,list,val);
+}
+function paintBgSw(swId,list,val){
+  const e=list.find(o=>o[1]==val);
+  $(swId).style.background=e?e[2]:'#15416E';
+}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
+async function api(path,body){
+  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw j.error||('HTTP '+r.status);
+  return j;
+}
+/* 已移除登录：配置模式本身就是"开机连 3 次重启"才进得来的近场操作，不再需要密码。
+   注意浏览器可能缓存了旧页面里的 showLogin()，所以这里保留一个同名空函数兜底，
+   避免旧缓存页面调用时报 "showLogin is not defined" 把整个脚本打断。 */
+function showLogin(){}
+/* 扫描状态按卡片分开存（后端只有一份累积列表，见 scanClear） */
+/* ---------- 轮胎规格 → 轮径标定（两级：先选尺寸，再选规格）----------
+ * 10/12 寸来自用户提供的两张规格表；13/14 寸**没有可靠的公开外径对照表**（网上查到的只有
+ * 型号没有数值），所以按同一标准算法算出来并标注为计算值：
+ *   公制 W/A-R：OD = R×25.4 + 2×W×A/100      英制 W-R / R×W：OD = (R + 2×W)×25.4
+ * 用户表里 30 条**全部**满足该算法（tools/check_web_roundtrip.py 会逐条复算），
+ * 3.50-10 表里写 "432–437" 这种范围 → 取最小 432。
+ * ★ 这里**不**锁死轮径：选择只做"往 #wheel_mm 填一次"，之后用户随便手改；
+ *   手改成不在表里的值时两级下拉自动回到"自定义/保持当前尺寸"（tireSync 负责对齐）。
+ * ⚠ 别用 select.options 迭代（tools/sim_web_refill.js 的 DOM 桩没有 options 属性，会崩），
+ *   要对齐就遍历这张表本身。 */
+const TIRES={
+  '10':[['2.75-10',394],['3.00-10',406],['3.50-10',432],['4.00-10',457],
+        ['80/90-10',398],['90/80-10',398],['90/90-10',416],['100/80-10',414],
+        ['100/90-10',434],['110/80-10',430],['110/90-10',452],['120/70-10',422],
+        ['120/80-10',446],['120/90-10',470]],
+  '12':[['100/60-12',425],['80/90-12',449],['90/80-12',449],['90/90-12',467],
+        ['100/70-12',445],['100/80-12',465],['100/90-12',485],['110/70-12',459],
+        ['110/80-12',481],['110/90-12',503],['120/70-12',473],['120/80-12',497],
+        ['120/90-12',521],['130/70-12',487],['130/80-12',513],['140/70-12',501]],
+  /* 13/14 寸：按上面算法算出的**计算值**（常见于电轻摩 / 电动自行车） */
+  '13':[['3.00-13',483],['3.50-13',508],['4.00-13',533],
+        ['90/90-13',492],['100/80-13',490],['100/90-13',510],['110/80-13',506],
+        ['120/70-13',498],['130/70-13',512]],
+  '14':[['14×2.125',464],['14×2.50',483],['2.75-14',495],['3.00-14',508],
+        ['3.50-14',533],['4.00-14',559],['80/90-14',500],['90/90-14',518],
+        ['100/80-14',516],['100/90-14',536],['110/80-14',532],['120/70-14',524],
+        ['140/70-14',552]]
+};
+function tireFind(mm){
+  for(const s in TIRES) for(const t of TIRES[s]) if(t[1]===mm) return [s,String(mm)];
+  return null;
+}
+function buildSpec(size){                 /* 只列所选尺寸那一组，列表不再 30 条一屏 */
+  const s=$('tire_spec');
+  let h='<option value="">'+(size?'自定义（用下面填的轮径）':'先选上面的尺寸')+'</option>';
+  if(size) for(const t of TIRES[size]) h+='<option value="'+t[1]+'">'+t[0]+'　外径 '+t[1]+' mm</option>';
+  s.innerHTML=h;
+}
+function pickSize(v){
+  buildSpec(v);
+  const f=tireFind(+$('wheel_mm').value||0);
+  if(v && f && f[0]===v) $('tire_spec').value=f[1];    /* 当前轮径正好属于这组 → 直接选中 */
+}
+function pickTire(v){
+  if(!v) return;                       /* "自定义"不动已填的值 */
+  $('wheel_mm').value=v;
+  toast('已按规格填入轮径 '+v+' mm，仍可手改');
+}
+function tireSync(){                     /* 按当前轮径把两级选择器对齐（load() 里调） */
+  const f=tireFind(+$('wheel_mm').value||0);
+  if(f){ $('tire_size').value=f[0]; buildSpec(f[0]); $('tire_spec').value=f[1]; }
+  else { buildSpec($('tire_size').value); $('tire_spec').value=''; }
+}
+
+let cfgReady=false;               /* /api/config 成功回填过才允许 save() */
+async function load(){
+  const c=await api('/api/config');
+  $('bms_type').value=c.bms_type;$('ble_name').value=c.ble_name;$('bms_mac').value=c.bms_mac||'';
+  for(let i=0;i<3;i++){fill($('m'+i),METRICS,c.metric[i]);fill($('c'+i),COLORS,c.metric_color[i])}
+  fill($('bottom_d'),BOTTOMS,c.bottom_d);fill($('bcolor'),COLORS,c.bcolor);
+  fillBg('card_bg','card_bg_sw',CARD_BGS,c.card_bg!=null?c.card_bg:8);
+  fillBg('scr_bg','scr_bg_sw',SCR_BGS,c.scr_bg!=null?c.scr_bg:16);
+  $('temp_src').value=c.temp_src;$('tmp_g_c').value=c.tmp_g_c;$('tmp_y_c').value=c.tmp_y_c;
+  $('pwr_max_w').value=c.pwr_max_w;
+  $('pwr_chg_max_w').value=c.pwr_chg_max_w??0;   /* 0 = 跟随放电上限 */
+  $('pwr_y_pct').value=c.pwr_y_pct;$('pwr_r_pct').value=c.pwr_r_pct;
+  $('lcd_bright').value=c.lcd_bright;$('lcd_bright_v').textContent=(c.lcd_bright??100)+'%';
+  $('lcd_rot180').value=c.lcd_rot180;
+  $('scr_h').value=c.scr_h;$('scr_yoff').value=c.scr_yoff;$('boot_anim').value=c.boot_anim??0;
+  $('cfg_ird').value=c.cfg_ird??60;
+  $('soc_r_pct').value=c.soc_r_pct;$('soc_y_pct').value=c.soc_y_pct;fill($('soc_ch'),COLORS,c.soc_ch??1);
+  $('dlt_g_mv').value=c.dlt_g_mv;$('dlt_y_mv').value=c.dlt_y_mv;
+  $('range_mul').value=c.range_mul;
+  $('range_dyn').checked=(c.range_dyn?true:false);
+  $('ble_dto_ms').value=c.ble_dto_ms;
+  /* 兜底用 15（=+20dBm 最大档）。注意档位是索引不是 dBm，11 只有 9dBm，别照旧表回落 */
+  $('ble_txp').value=c.ble_txp??15;
+  /* ---- 控制器 ---- */
+  $('ctrl_type').value=c.ctrl_type??0;
+  $('ctrl_name').value=c.ctrl_name??'';
+  ctrlNameAuto();                   /* 美蒂斯且没存过过滤词 → 带出 MDS（存过的值原样保留） */
+  $('ctrl_mac').value=c.ctrl_mac||'';
+  $('ctrl_cdir').value=c.ctrl_cdir??0;
+  $('wheel_mm').value=c.wheel_mm??420;
+  tireSync();                       /* 两级规格选择器按当前轮径对齐（无匹配=自定义） */
+  $('speed_max').value=c.speed_max??100;
+  $('soc_mode').value=c.soc_mode??0;
+  /* 速度表分档配色（阈值 + 四档颜色） */
+  const SP_DEF_C=[1,0,7,2];
+  $('sp_t1').value=(c.sp_th?c.sp_th[0]:25);
+  $('sp_t2').value=(c.sp_th?c.sp_th[1]:50);
+  $('sp_t3').value=(c.sp_th?c.sp_th[2]:75);
+  for(let i=0;i<4;i++) fill($('sp_c'+i),COLORS,(c.sp_c?c.sp_c[i]:SP_DEF_C[i]));
+  ctrlOk=(c.ctrl_ok?true:false);   /* 上次测试通过过 → 保持解锁（否则选项禁用） */
+  applyCtrlGate();
+  cfgReady=true;                  /* 走到这里才算"配置真的读上来了"，save() 才放行 */
+}
+async function save(restartToo){
+  /* ★ 配置没成功读上来就绝不能"保存"：空表单里每个 number 控件都是 0，
+     一次点击就能把 类型/三行/底色/亮度(0=黑屏) 全量写进设备，还弹"已保存"。 */
+  if(!cfgReady){
+    if(confirm('配置没能从设备读取成功，直接保存会把空值写进设备。是否先重试读取？')){
+      try{await load();toast('已重新读取，请再点保存');}catch(e){toast('读取仍失败：'+e);}
+    }
+    return;
+  }
+  const body={
+    bms_type:+$('bms_type').value,ble_name:$('ble_name').value.trim(),
+    bms_mac:$('bms_mac').value.trim(),
+    metric:[+$('m0').value,+$('m1').value,+$('m2').value],
+    metric_color:[+$('c0').value,+$('c1').value,+$('c2').value],
+    bottom_d:+$('bottom_d').value,bcolor:+$('bcolor').value,
+    card_bg:+$('card_bg').value,scr_bg:+$('scr_bg').value,
+    temp_src:+$('temp_src').value,tmp_g_c:+$('tmp_g_c').value,tmp_y_c:+$('tmp_y_c').value,
+    pwr_max_w:+$('pwr_max_w').value,pwr_chg_max_w:+$('pwr_chg_max_w').value,
+    pwr_y_pct:+$('pwr_y_pct').value,pwr_r_pct:+$('pwr_r_pct').value,
+    lcd_bright:+$('lcd_bright').value,lcd_rot180:+$('lcd_rot180').value,
+    scr_h:+$('scr_h').value,scr_yoff:+$('scr_yoff').value,boot_anim:+$('boot_anim').value,
+    cfg_ird:+$('cfg_ird').value,
+    soc_r_pct:+$('soc_r_pct').value,soc_y_pct:+$('soc_y_pct').value,soc_ch:+$('soc_ch').value,
+    dlt_g_mv:+$('dlt_g_mv').value,dlt_y_mv:+$('dlt_y_mv').value,
+    range_mul:+$('range_mul').value,range_dyn:($('range_dyn').checked?1:0),
+    ble_dto_ms:+$('ble_dto_ms').value,
+    ble_txp:+$('ble_txp').value,
+    /* 控制器 */
+    ctrl_type:+$('ctrl_type').value,ctrl_mac:$('ctrl_mac').value.trim(),
+    ctrl_cdir:+$('ctrl_cdir').value,
+    ctrl_name:$('ctrl_name').value.trim(),
+    wheel_mm:+$('wheel_mm').value,speed_max:+$('speed_max').value,
+    soc_mode:+$('soc_mode').value,ctrl_ok:(ctrlOk?1:0),
+    sp_th:[+$('sp_t1').value,+$('sp_t2').value,+$('sp_t3').value],
+    sp_c:[+$('sp_c0').value,+$('sp_c1').value,+$('sp_c2').value,+$('sp_c3').value]};
+  try{
+    await api('/api/save',body);toast('已保存');
+    if(restartToo){toast('重启中…');setTimeout(()=>api('/api/restart',{}),600)}
+  }catch(e){toast('保存失败：'+e)}
+}
+/* 重启/恢复出厂：设备一去连接就断，fetch 必然 reject。
+   以前既不 catch 也没有前置提示 → 用户以为没按动，反复点。 */
+async function restart(){if(confirm('确认重启？')){toast('设备正在重启，页面会断开…');try{await api('/api/restart',{});}catch(e){}}}
+async function factory(){
+  if(confirm('恢复出厂将清除全部配置并重启，确认？')){
+    toast('正在恢复出厂并重启，页面会断开…');
+    try{const r=await api('/api/factory_reset',{}); if(r&&r.ok===false)toast('恢复出厂失败：'+(r.error||'未知'));}
+    catch(e){}
+  }
+}
+/* 扫描：BMS 与控制器共用 /api/scan（同一个扫描器、结果跨次累积），分别填到各自的列表/输入框。
+ * 2026-10-09 改进（用户反馈"搜索很慢、搜几次才搜到、希望下拉框选择"）：
+ *   1) 端点不再每次清空 → 多次扫描结果累加（清空有单独按钮/接口 /api/scan_clear）
+ *   2) 边扫边显示：轮询间隔 1s，扫描中就把已发现设备渲染出来，不再等 10s 扫完才出结果
+ *   3) 按信号强度排序（最强在前：目标设备通常在最近处）
+ *   4) 新增下拉框，所有已发现设备都在里面，一眼可选（含名称/信号/类型/MAC）
+ */
+let scanTarget='bms';
+/* ★ 后端只有**一份**累积列表（同一个扫描器），但页面上是两张卡。
+   所以 timer / items / scanning 必须按卡分开：以前共用一个 scanTimer + 一个 scanItems，
+   切到控制器卡扫描后，BMS 卡的列表与"扫描中…"文字永远停在旧值，
+   点旧列表项又会按当前 scanTarget 写进**另一张卡**的字段（= 张冠李戴）。 */
+const SCAN={bms:{timer:null,items:[],scanning:false},ctrl:{timer:null,items:[],scanning:false}};
+/* 两张卡的 DOM id 不同名（BMS 卡没有 bms_ 前缀），统一走这张表，别拼字符串。
+   只有下拉框一个列表控件（卡片列表已删，见 renderScan 注释） */
+const SCAN_ID={bms:{sel:'scan_sel',st:'scan_state'},
+               ctrl:{sel:'ctrl_scan_sel',st:'ctrl_scan_state'}};
+/* BLE 广播名是**外部可控输入**（附近任何设备都能把自己名字广播成标签），
+   以前直接拼进 innerHTML → 点一次"扫描"就在本设备同源页里执行了别人的脚本。 */
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,
+  c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function scanStart(t){
+  scanTarget=(t==='ctrl')?'ctrl':'bms';
+  const k=SCAN[scanTarget], id=SCAN_ID[scanTarget];
+  await api('/api/scan',{});
+  $(id.st).textContent='扫描中…';
+  await pollScan();               /* 立刻拉一次：结果累积，马上就能看到 */
+  if(k.timer)clearInterval(k.timer);
+  k.timer=setInterval(()=>pollScan(),1000);
+}
+async function scanClear(t){
+  scanTarget=(t==='ctrl')?'ctrl':'bms';
+  await api('/api/scan_clear',{});
+  /* 后端是一份列表 → 两张卡都得清空并停轮询，否则另一张卡显示的条目其实已经不存在了 */
+  for(const key of ['bms','ctrl']){
+    const k=SCAN[key], id=SCAN_ID[key];
+    if(k.timer){clearInterval(k.timer);k.timer=null;}
+    k.items=[]; k.scanning=false;
+    $(id.sel).innerHTML='<option value="">(点「扫描」列出附近设备)</option>';
+    $(id.sel).value='';
+    $(id.st).textContent='';
+  }
+  toast('已清空扫描列表（BMS 与控制器共用同一份，两边一起清）');
+}
+async function pollScan(){
+  const key=scanTarget, k=SCAN[key], id=SCAN_ID[key];
+  let r;
+  try{ r=await api('/api/scan'); }
+  catch(e){
+    if(k.timer){clearInterval(k.timer);k.timer=null;}
+    $(id.st).textContent='读取失败：'+e;      /* 别静默：以前失败就是把列表冻在旧数据上 */
+    return;
+  }
+  renderScan(r.items||[], !!r.scanning);
+  if(!r.scanning && k.timer){clearInterval(k.timer);k.timer=null;}
+}
+/* 名称过滤：BMS 卡看 #ble_name，控制器卡看 #ctrl_name。
+   ★ 匹配规则必须与固件连接那条路一致 —— bms_comm.c 用的是 strcasestr(广播名, 过滤词)：
+     名字里**含有**过滤词、大小写不敏感。这样"列表里筛得出来"和"这台连得上"才是同一件事，
+     不会出现"列表里看得见却连不上 / 列表里没有其实能连"。
+   ★ 只在**渲染**时筛：后端那份累积表仍是全量（清空有独立按钮），
+     所以改过滤词不用重扫，也不会把"填错一个词 = 什么都看不见"变成必须重扫才能恢复的状态。
+     无名设备在非空过滤词下不显示（固件那边同样没名字可匹配）。 */
+function nameFilterOf(key){
+  return (key==='ctrl'?$('ctrl_name').value:$('ble_name').value).trim();
+}
+function nameHit(it, f){
+  if(!f) return true;
+  return String(it.name||'').toLowerCase().includes(f.toLowerCase());
+}
+/* 过滤词一改就用已存的全量列表重渲染：不用等下一次轮询，更不用重扫 */
+function scanRefilter(key){
+  const k=SCAN[key];
+  if(k.items.length) renderScan(k.items, k.scanning, key);
+}
+function renderScan(items, scanning, key){
+  key = key || scanTarget;
+  const k=SCAN[key], id=SCAN_ID[key];
+  const sel=$(id.sel), st=$(id.st);
+  /* 信号强的排前面（-40 比 -90 近）。固件侧也排过一次，这里保留是为了
+     "跨次累积"的列表在只回传前 40 条时顺序仍然一致 */
+  const sorted=items.slice().sort((a,b)=>(b.rssi||-127)-(a.rssi||-127));
+  k.items=sorted;                        /* 全量存着：pickSel 要按 MAC 回查类型，不能只存筛后的 */
+  k.scanning=!!scanning;
+  const f=nameFilterOf(key);
+  const shown=f?sorted.filter(it=>nameHit(it,f)):sorted;
+  /* 下拉框：重建 innerHTML（不能迭代 options —— 离线 DOM 桩不认，见 fill() 注释），
+     value 必须在 innerHTML 之后赋值。
+     ★ 以前这里还渲染一份 .scan-item 卡片列表，和下拉框是同一批设备 → 显示两遍，
+       用户要求只留下拉框（2026-10-09）。 */
+  const keep=sel.value;
+  sel.innerHTML=shown.map(it=>
+    `<option value="${esc(it.mac)}">${esc(it.name||'(无名)')} · ${esc(it.rssi)}dBm${it.type?' · '+esc(it.type.toUpperCase()):''} · ${esc(it.mac)}</option>`).join('')
+    ||(f?'<option value="">(过滤词没命中任何设备)</option>':'<option value="">(未发现设备)</option>');
+  /* 保留当前选择只在"它还在筛后的列表里"时成立：否则浏览器会把它落到第一项，
+     用户看到的选中设备与实际填进配置的 MAC 就不是同一台 */
+  if(keep && shown.some(it=>it.mac===keep)) sel.value=keep;
+  /* 两个数都要报：只报筛后的，用户会以为附近就只有这几台；只报全量，过滤就像没生效 */
+  st.textContent=(scanning?'扫描中… ':'已发现 ')+sorted.length+' 个'
+    +(f?'，名称含「'+f+'」的 '+shown.length+' 个':'');
+}
+/* 选定设备 → 立刻停扫描 + 停前端轮询。扫描器和连接测试抢同一份 discover 态，
+   不停手的话测试最长得等 10s 扫描窗口自己到点。 */
+async function stopScan(key){
+  const k=SCAN[key], id=SCAN_ID[key];
+  if(k.timer){clearInterval(k.timer);k.timer=null;}
+  try{
+    const r=await api('/api/scan_stop',{});
+    if(r && r.was_scanning) $(id.st).textContent='已停止扫描（可点「扫描」继续累加）';
+  }catch(e){ /* 停不下来只是多扫一会儿，不该拦住选设备 */ }
+}
+/* 下拉框选择 → 填字段并停扫描（第二参必须由 HTML 显式给出，别依赖全局值） */
+function pickSel(mac,t){
+  if(!mac)return;
+  const key=(t==='ctrl')?'ctrl':'bms';
+  scanTarget=key;
+  const it=SCAN[key].items.find(x=>x.mac===mac);
+  applyPick(key, mac, it && it.type ? it.type.toUpperCase() : '');
+  stopScan(key);
+}
+function applyPick(key, mac, typeStr){
+  $(SCAN_ID[key].sel).value=mac;
+  if(key==='ctrl'){
+    $('ctrl_mac').value=mac;
+    /* ★ 不要把类型强设成"美蒂斯"：项目里有 APT 控制器，选了 APT 设备却被静默改成美蒂斯，
+       表现为"连不上且看不出原因"。类型没选过（=0 未选）时才给默认值。 */
+    if(($('ctrl_type').value||'0')==='0') $('ctrl_type').value='1';
+    ctrlOk=false; applyCtrlGate();          /* 换了控制器必须重新测试 */
+    return;
+  }
+  $('bms_mac').value=mac;
+  if(typeStr){$('bms_type').value=typeStr==='ANT'?1:(typeStr==='JBD'?2:0);}
+}
+
+/* ---------- 控制器类型 → 名称过滤自动带出 ----------
+ * 美蒂斯设备名基本都以 MDS 开头，选它就把过滤词带上，扫描列表立刻按它筛干净；
+ * 切走时只收回"我们自动填的那个值"，用户手填的内容一律不动
+ * （否则有人给 APT 手填了名字，切一下类型就被清掉，还得重填）。
+ * ⚠ 别用 el.dataset 记状态：tools/sim_web_refill.js 的 DOM 桩没有 dataset，会抛异常。 */
+let ctrlNameAutoVal='';
+function ctrlNameAuto(){
+  const f=$('ctrl_name');
+  const want=(+$('ctrl_type').value===1)?'MDS':'';      /* 1 = CTRL_TYPE_MEIDISI */
+  if(!f.value || f.value===ctrlNameAutoVal){
+    f.value=want; ctrlNameAutoVal=want;
+    scanRefilter('ctrl');      /* 列表已经在了就要立刻跟上，别等下一次轮询 */
+  }
+}
+
+/* ---------- 控制器：门控 + 连接测试 ----------
+ * 门控：只有"控制器连接测试通过"（ctrlOk）后，才允许选
+ *   - 左上大卡 = 速度表
+ *   - 温度来源 = 控制器温度 / 电机温度
+ * 未通过时把这两项用 <option ... disabled> 重建 —— 浏览器与离线 DOM 桩都认，
+ * 只有 BMS 的用户根本点不到（需求④）。
+ * ⚠ 不要用 select.options / selectedOptions 迭代：真浏览器支持，但 tools/sim_web_refill.js
+ *    的极简 DOM 桩没有实现，会把动态校验跑挂。 */
+let ctrlOk=false;
+/* ★ 测试期间的"暂时锁"与"已落盘的解锁标记"必须分开：
+   以前 ctrlTestStart 直接 ctrlOk=false 再 save()，于是一次测试失败（信号差/蓝牙被手机占用）
+   就把 NVS 里 ctrl_ok=1 抹掉 → 速度表与控制器温度重新锁死，而上一轮明明是通过的。 */
+let ctrlLockUi=false;
+const ctrlUnlocked=()=>ctrlOk && !ctrlLockUi;
+const TEMP_SRCS=[["电池温度",0],["MOS 温度",1],["均衡温度",2],
+                 ["控制器温度（需控制器）",3],["电机温度（需控制器）",4],
+                 ["轮播 电池/控制器/电机（需控制器）",5]];
+const SOC_MODES=[["电量百分比（SOC）",0],["速度表（需控制器）",1]];
+const GATE_TEMP=[3,4,5], GATE_SOC=[1];
+function optHtml(list,gate,locked){
+  return list.map(o=>`<option value="${o[1]}"${(locked&&gate.includes(o[1]))?' disabled':''}>${o[0]}</option>`).join('');
+}
+function applyCtrlGate(){
+  const ok=ctrlUnlocked();
+  const ts=$('temp_src'), tv=ts.value||'0';
+  ts.innerHTML=optHtml(TEMP_SRCS,GATE_TEMP,!ok);
+  ts.value=(!ok&&GATE_TEMP.includes(+tv))?'0':tv;   /* 锁上时把已选的控制器温度退回电池温度 */
+  const sm=$('soc_mode'), sv=sm.value||'0';
+  sm.innerHTML=optHtml(SOC_MODES,GATE_SOC,!ok);
+  sm.value=(!ok&&GATE_SOC.includes(+sv))?'0':sv;
+  $('ctrl_gate_hint').textContent = ok
+    ? '✓ 控制器测试已通过：可选「速度表 / 控制器温度 / 电机温度」。'
+    : (ctrlOk?'⏳ 本次测试期间暂时锁定；测试失败会恢复（不会清掉已保存的解锁状态）。\n'
+              :'')
+    + '⚠ 「速度表 / 控制器温度 / 电机温度」需先通过下方「控制器连接测试」才可选（避免只有 BMS 时误选）。';
+}
+const CTRL_TRES={0:['未测试',''],1:['测试中…',''],2:['✓ 通过：已读到控制器数据',''],
+  3:['✗ 没选控制器','请先点上面「扫描」，选一个名字以 MDS 开头的设备'],
+  4:['✗ 连不上控制器','检查：控制器已上电、距离够近（1~2 米）、未被手机 App 占用蓝牙。固件会自动把 PUBLIC / RANDOM 两种地址类型都试一遍；若仍失败，请看下面那一行的「连接码」再发我'],
+  5:['✗ 连上但没找到数据通道','该控制器 GATT 布局可能需要单独适配，请把诊断整屏截图发群里'],
+  6:['✗ 通道正常但没有数据','控制器没有按预期应答，请把诊断整屏截图发群里']};
+let ctrlTestTimer=null;
+async function ctrlTestStart(){
+  if(($('ctrl_type').value||'0')==='0'){toast('请先把「类型」选成 美蒂斯 / APT');return}
+  if(!$('ctrl_mac').value.trim()){toast('请先扫描并选择控制器设备');return}
+  try{
+    $('ctrl_test_state').textContent='保存配置…';
+    ctrlLockUi=true; applyCtrlGate();       /* 只暂时锁 UI：没通过的测试不该把 ctrl_ok 写回 0 */
+    await save(false);
+    await api('/api/ctrl_test',{});
+    $('ctrl_test_out').textContent=''; $('ctrl_test_state').textContent='测试已启动';
+    clearInterval(ctrlTestTimer); ctrlTestTimer=setInterval(loadCtrlDiag,1000); loadCtrlDiag();
+  }catch(e){toast(''+e)}
+}
+async function loadCtrlDiag(){
+  let d;try{d=await api('/api/ctrl_diag');}catch(e){clearInterval(ctrlTestTimer);return}
+  const STEP={1:'步骤1/3 连接控制器…',2:'步骤2/3 发现数据通道…',3:'步骤3/3 等待控制器返回数据…',4:'已完成'};
+  const res=CTRL_TRES[d.test_result]||['',''];
+  $('ctrl_test_state').textContent=(STEP[d.test_step]||'')+' '+(d.test_result?res[0]:'');
+  const wm=((d.wheel_mm||0));
+  /* 连接失败码（HCI status）：用于区分"地址类型不匹配 / 信号弱 / 被占用" */
+  const FCODE={2:'连接超时',8:'连接超时',62:'连接建立失败 0x3E（常见于地址类型 PUBLIC/RANDOM 不匹配）',
+    520:'连接超时',531:'对方主动断开',534:'本机主动断开',574:'连接建立失败（信号弱/干扰/已被占用）'};
+  const fc=d.last_disc_reason||0;
+  $('ctrl_test_out').textContent=(d.test_result?res[1]:'')
+    +(d.test_result?`\n\n通道：写=0x${(d.write_uuid||0).toString(16).toUpperCase()} 通知=0x${(d.notify_uuid||0).toString(16).toUpperCase()}`
+      +`  通知条数=${d.notify_rx||0} 有效帧=${d.frames||0}  轮径=${wm}mm`
+      +`  丢弃：超长通知 ${d.ntf_oversize||0} / 厂商校验和 ${d.csum_err||0} / CRC ${d.crc_err||0} / 入库失败 ${d.update_drop||0}`
+      +`  地址类型=${d.addr_type?'RANDOM':'PUBLIC'}`
+      +`\n连接码=${fc}${FCODE[fc]?('（'+FCODE[fc]+'）'):''}`:'');
+  if(d.test_result===2){
+    clearInterval(ctrlTestTimer); ctrlTestTimer=null;
+    ctrlOk=true; ctrlLockUi=false; applyCtrlGate();
+    await save(false);                       /* 把 ctrl_ok=1 落盘，选项解锁状态可持久 */
+    toast('控制器测试通过，已解锁速度表/控制器温度');
+  }else if(d.test_result>=3){
+    clearInterval(ctrlTestTimer); ctrlTestTimer=null;
+    /* ★ 失败：只解除"本次测试的暂时锁"，**不写 NVS** —— 上一次通过的解锁状态要保住 */
+    if(ctrlLockUi){ctrlLockUi=false; applyCtrlGate();}
+  }
+}
+/* ---------- 连接诊断 / 连接测试 ---------- */
+const TRES={0:['未测试',''],1:['测试中...',''],2:['✓ 通过：已读取到数据',''],
+  3:['✗ 扫描不到目标设备','检查：保护板上电/已开机（总压需>20V）、手机App未占用蓝牙、MAC或名称过滤填写正确、距离够近'],
+  4:['✗ 找到了设备但连接失败','看上面的"信号"值：低于 -85dBm 基本连不上（电池箱/车身金属遮挡、距离远）。请把显示器移到离保护板 1~2 米内再测；若信号良好仍失败，多为蓝牙被手机App占用（JK只允许一个连接），请关闭手机App蓝牙后再测'],
+  5:['✗ 已连接但GATT服务发现失败','固件已自动枚举设备全部服务与特征（见下方两行）。若特征里有"可写"和"可通知"的通道，固件会自动适配；仍失败说明该设备的通道需要单独适配，请把这两行截图发群里'],
+  6:['✗ GATT正常但没有返回数据','固件已会：①缺 CCCD 时盲写 N+1 照订；②按"有没有收到合法数据帧"轮流试每个可写通道。若仍 0 帧，看「最近通知」那一行——`fc aa 06` 说明命中的是模块管理通道（0xFF10/FF11/FF12），不是数据通道。请把诊断整屏截图发群里'],
+  7:['✗ 未配置MAC或名称过滤','若页面上已选好设备，请点「保存」写入后再测（测试读的是已保存配置）'],
+  8:['✗ 通道错配：通知与写不在同一服务','固件已识别出该板子的通知通道与写通道分属不同服务，写出去的应答无法回来。这是板子布局特殊，需要单独适配']};
+const TSTEP={1:'步骤1/4 扫描设备…',2:'步骤2/4 建立连接并发现服务…',3:'步骤3/4 等待保护板返回数据…',4:'步骤4/4 处理中…',5:'已完成'};
+const DISC_REASON={520:'连接超时',531:'对方主动断开',534:'本机主动断开',574:'连接建立失败（信号弱/干扰）',2:'连接超时',8:'连接超时'};
+/* esp_reset_reason_t（ESP32-C3）：9 才是 brownout，5 是 INT_WDT —— 别标错 */
+const RST_REASON={1:'上电复位',2:'外部复位',3:'软件复位',4:'异常复位',5:'中断看门狗',6:'任务看门狗',7:'看门狗',8:'深睡唤醒',9:'brownout 供电下降！',10:'SDIO',14:'电源毛刺'};
+/* esp_power_level_t 是**索引**不是 dBm；C3 真实表：11=+9dBm、15=+20dBm（上限）。
+   之前这里照抄了网上"0:-12 … 11:20"的错表，导致诊断页把 +9dBm 显示成 20dBm。 */
+const TX_LVL={0:-24,1:-21,2:-18,3:-15,4:-12,5:-9,6:-6,7:-3,8:0,9:3,10:6,11:9,12:12,13:15,14:18,15:20};
+/* 动态续航工况（range_est.h 的 range_cond_t，顺序必须一致） */
+const RANGE_COND={0:'无效/控制器断开',1:'停车',2:'插枪充电',3:'动能回收',4:'放电行驶(学习中)',5:'滑行',6:'异常超速'};
+let testTimer=null;
+async function testStart(){
+  try{
+    /* 测试读的是 NVS 里的已保存配置，不读输入框当前值。
+       扫描选完设备若没点保存，测试会直接报"未配置"。这里先自动落盘，
+       让"选中→测试"这步符合直觉，避免用户以为连不上。 */
+    if(!$('bms_mac').value.trim() && !$('ble_name').value.trim()){
+      toast('请先扫描并选择设备（或填名称过滤）');return;
+    }
+    $('test_state').textContent='保存配置…';
+    await save(false);
+    await api('/api/test',{});$('test_out').textContent='';$('test_state').textContent='测试已启动';
+    clearInterval(testTimer);testTimer=setInterval(loadDiag,1000);loadDiag();}
+  catch(e){toast(''+e)}
+}
+async function loadDiag(){
+  let d;try{d=await api('/api/diag');}catch(e){clearInterval(testTimer);return}
+  const st=TSTEP[d.test_step]||'', res=TRES[d.test_result]||['',''];
+  $('test_state').textContent=st+' '+(d.test_result?res[0]:'');
+  const age=d.age_ms==4294967295?'无':(d.age_ms+' ms');
+  const dr=DISC_REASON[d.last_disc_reason];
+  /* 温度通道健康度（temp_health）：现场"电机温度一直是 0"到底是没装传感器还是真 0 度，
+     这里给结论和证据。判据①=读数恒 0.0℃（raw 恒等于偏置）而另一路已经 ≥5℃；
+     判据②=骑行中 ≥10 分钟纹丝不动，而参考通道一直在动。 */
+  const TH_CH=[['电池','th_batt'],['控制器','th_ctrl'],['电机','th_motor']];
+  const thWhy=(k)=>((d[k+'_why']&1)?'读数恒 0.0℃（raw 恒等于偏置）'
+                 :(d[k+'_why']&2)?('骑行 '+(d[k+'_flat']||0)+' 秒纹丝不动（参考通道 '
+                    +(d.th_ref_flat<0?'?':d.th_ref_flat)+' 秒前还在动）'):'证据未知');
+  const thHit=TH_CH.filter(function(c){return d[c[1]+'_sl'];});
+  const thStr=thHit.length
+    ?'温度：'+thHit.map(function(c){return c[0]+'温度无传感器（'+thWhy(c[1])+'）';}).join('、')
+     +'  → 屏幕上这几路显示 --，轮播也跳过\n'
+    :'';
+  const svcNames={0xFFE0:'FFE0(JK/ANT 串口)',0xFF00:'FF00(JBD 嘉佰达)',0x180A:'180A(设备信息)',0x1800:'1800(GAP)'};
+  const svcStr=(d.svcs||[]).map(v=>svcNames[v]||('0x'+v.toString(16).toUpperCase())).join('、')||'未枚举';
+  const altType={0:'JK 极空',1:'ANT 蚂蚁',2:'JBD 嘉佰达'}[d.test_type_used];
+  const chrStr=(d.chrs||[]).length
+    ?(d.chrs||[]).map((v,i)=>{
+        const p=(d.chr_props||[])[i]||0;
+        const t=[p&16?'通知':'',p&8?'写':'',p&4?'写(无响应)':'',p&2?'读':''].filter(Boolean).join('/');
+        return ('0x'+v.toString(16).toUpperCase())+(t?`(${t})`:'');}).join('、')
+    :'（未枚举）';
+  const altMsg=(d.test_type_used>=0&&d.test_type_used!==d.type)
+    ?`\n\n⚠️ 检测到设备实际是「${altType}」：请把上面"类型"改成 ${altType} 并保存`:'';
+  const cands=((d.ntf_cands||[]).length)
+    ?(d.ntf_cands||[]).map((c,i)=>{
+        const p=(d.ntf_cand_props||[])[i]||0;
+        const svc=(d.ntf_cand_svc||[])[i]||0;
+        const t=[p&16?'通知':'',p&8?'写':'',p&4?'写(无响应)':'',p&2?'读':''].filter(Boolean).join('/');
+        const cross=(d.write_svc&&svc&&svc!==d.write_svc)?'⚠跨服务 ':'';
+        return cross+('0x'+c.toString(16).toUpperCase())+(t?`(${t})`:'');}).join('、')
+    :'（单通道）';
+  const rawHex=((d.raw_len||0)>0)
+    ?Array.from(d.raw||[]).slice(0,d.raw_len).map(b=>b.toString(16).padStart(2,'0')).join(' ')
+    :'（未收到）';
+  const probeMsg=(d.probe_done)
+    ? (d.probe_ok
+        ? `数据通道已自动锁定：0x${(d.data_chr||0).toString(16).toUpperCase()} @0x${(d.data_h||0).toString(16)}`
+        : `未等到数据帧头，暂用首个候选 0x${(d.data_chr||0).toString(16).toUpperCase()} @0x${(d.data_h||0).toString(16)}`)
+    : '未探测（单候选时直接锁定）';
+  /* 通道选择"决策足迹"：把"为什么锁到这个通道"摊开说清楚。
+     尤其是 cross_svc —— 通知与写不在同一服务时，应答永远不会回来。 */
+  let candNote='';
+  if(d.cross_svc) candNote+='\n⚠ **通知通道与写通道不在同一服务**：写出去的应答不可能从这个通知通道回来（必错配）';
+  if(d.generic_used) candNote+='\n⚠ 走得是「通用回退扫描」（按已知 UUID 没找到通道），已放宽到跨服务';
+  if(d.cccd_miss) candNote+=`\n⚠ 有 ${d.cccd_miss} 个特征声明了「通知」但没有 CCCD（订阅不上）——这是本板子异常的关键`;
+  if(!candNote && d.ntf_cands) candNote='\n通道归属正常（通知/写同服务）';
+  $('test_out').textContent=
+    `状态：${d.text}\n`+
+    `目标广播：${d.adv_seen} 次   信号：${d.adv_rssi} dBm\n`+
+    `连接：成功 ${d.conn_ok} / 失败 ${d.conn_fail}（最近失败码 ${d.last_conn_status}）   断开 ${d.disc_count} 次（原因 ${d.last_disc_reason}${dr?' '+dr:''}${d.disc_count?('，最后一次由'+(d.disc_local?'本机主动':'对端/链路')+'发起'):''}）  参数请求 ${d.param_req||0} 次\n`+
+    `连接参数：间隔 ${d.conn_itvl?(d.conn_itvl*1.25).toFixed(2):'?'} ms   从机延迟 ${d.conn_latency??0}   监督超时 ${d.conn_supv?(d.conn_supv/100).toFixed(2):'?'} s${d.conn_supv&&d.conn_supv<400?'  ⚠ 偏短，边际链路易被误判掉线':''}\n`+
+    `通知：${d.notify_rx} 条   成功解析上报：${d.reports} 次   写失败：${d.write_fail} 次\n`+
+    `通知构成：帧头命中 ${d.ntf_head_ok||0} 条 / AT回显 ${d.ntf_at_echo||0} 条 / CRC失败 ${d.crc_fail||0} 次${(d.ntf_at_echo>0&&!(d.ntf_head_ok>0))?'  ⚠ 写进去了但主控没回数据帧（模块 AT 回显）':''}${(d.crc_fail>0)?'  ⚠ 有帧但整帧校验不过（帧长/协议版本不匹配）':''}\n`+
+    `刷新率(5s窗口)：遥测 ${((d.telem_fps_x100||0)/100).toFixed(2)} 帧/秒  间隔 平均 ${d.telem_avg_ms||0}ms（最短 ${d.telem_min_ms||0} / 最长 ${d.telem_max_ms||0}）  通知 ${((d.ntf_rate_x10||0)/10).toFixed(1)} 条/秒\n`+
+    `动态续航：工况 ${RANGE_COND[d.range_cond||0]||'?'}  续航率 ${d.range_valid?((d.range_kf_x10000/10000).toFixed(3)+' km/Wh（'+(d.range_kf_x10000>0?(10000/d.range_kf_x10000).toFixed(1):'—')+' Wh/km）'):('未学到（走静态系数，还差 '+(d.range_warm_left||0)+' 个新帧）')}  丢弃样本：超速 ${d.range_drop_over||0} / 出合理性带 ${d.range_drop_band||0}${d.range_capped?'  ⚠ 动态值被静态系数续航压住（说明 range_mul 偏乐观或负载确实很轻）':''}\n`+
+    (thStr)+
+    `帧构成(累计)：设置0x01 ${d.frame_01||0} / 遥测0x02 ${d.frame_02||0} / 设备信息0x03 ${d.frame_03||0} / 其它 ${d.frame_x||0}${(d.frame_01+d.frame_03>0&&(d.frame_02||0)===0)?'  ⚠ 板子只推设置/设备信息帧，没推遥测（检查握手是否发全）':''}\n`+
+    `最近数据：${age} 前\n`+
+    `启动原因：${d.reset_reason}${RST_REASON[d.reset_reason]?('（'+RST_REASON[d.reset_reason]+'）'):''}  发射功率：${d.tx_power}${TX_LVL[d.tx_power]!==undefined?('（'+TX_LVL[d.tx_power]+'dBm）'):''}\n`+
+    `GATT 服务：${svcStr}\n`+
+    `GATT 特征：${chrStr}\n`+
+    `GATT 通道：通知 0x${(d.notify_chr||0xffff).toString(16)}@0x${d.ntf_h.toString(16)}(属性 0x${d.ntf_props.toString(16)}) / 写 0x${(d.write_chr||0xffff).toString(16)}@0x${d.wr_h.toString(16)}(属性 0x${d.wr_props.toString(16)})${d.same_chr?'（同一通道）':'（分离通道）'}\n`+
+    `通知候选：${cands}${candNote}\n`+
+    (d.jk04_frames>0?`JK04（老版本 JK）协议：已解析 ${d.jk04_frames} 帧 —— 电流/SOC/温度无公开偏移，SOC 为电压粗估\n`:'')+
+    (d.frame_tail?`最近帧尾部(偏移198起)：${d.frame_tail}\n`:'')+
+    `数据通道：${probeMsg}\n`+
+    `最近通知：句柄 0x${(d.raw_h||0).toString(16)} 长度 ${d.raw_len||0}  字节 ${rawHex}\n`+
+    `本次测试：通知 ${d.test_notify} 条 / 解析 ${d.test_frames} 帧\n`+
+    `已保存配置：MAC ${d.cfg_mac_ok?'✓ 已设置':'✗ 未设置'} / 名称过滤 ${d.cfg_name_len?('✓ '+d.cfg_name_len+' 字符'):'✗ 空'}\n`+
+    (res[1]?`\n建议：${res[1]}`:'')+altMsg;
+  if(d.test_result!==0&&d.test_result!==1)clearInterval(testTimer);
+}
+load().catch(e=>{cfgReady=false;
+  toast('读取配置失败：'+e+' —— 已阻止保存，避免把空表单写进设备');});
+/* 底色下拉框切换时更新色块预览（放在 load 之后绑定，避免 load 抛错时监听器丢失） */
+$('card_bg').addEventListener('change',()=>paintBgSw('card_bg_sw',CARD_BGS,$('card_bg').value));
+$('scr_bg').addEventListener('change',()=>paintBgSw('scr_bg_sw',SCR_BGS,$('scr_bg').value));
+</script>
+</body>
+</html>

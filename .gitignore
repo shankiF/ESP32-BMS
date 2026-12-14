@@ -10,10 +10,12 @@ managed_components/**/.cache/
 tmp/
 .workbuddy/
 
-# ===== 历史固件与打包产物（体积大，不入库）=====
-release/
+# ===== 固件与打包产物：默认忽略，只放行 release 下最新固件 =====
 *.bin
 *.zip
+release/*
+!release/car_bms_display_v2.38_merged.bin
+!release/car_bms_display_v2.38_app_0x10000.bin
 
 # ===== 参考资料 / 文档（非编译必需）=====
 analysis/
